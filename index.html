@@ -328,7 +328,8 @@ function createElf(giant = false) {
     w: giant ? 40 : 22, h: giant ? 44 : 26,
     vx: dir * speed, vy: 0, onGround: false,
     frame: 0, animTimer: 0,
-    jumpTimer: currentLevel === 3 ? 180 + Math.random() * 120 : 9999,
+    // Level 3 och Level 5 har hoppande nissar
+    jumpTimer: (currentLevel === 3 || currentLevel === 5) ? 180 + Math.random() * 120 : 9999,
     isGiant: giant
   };
 }
@@ -346,7 +347,7 @@ window.addEventListener('keydown', e => {
   keys[e.code] = true;
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
 
-  // Osynligt fusk: tryck U för extra liv
+  // Osynligt fusk: U ger extra liv
   if (e.key.toLowerCase() === 'u' && gameState === 'playing') {
     lives++;
     document.getElementById('lives').textContent = lives;
@@ -441,8 +442,9 @@ function updateElves() {
   for (let i = elves.length-1; i >= 0; i--) {
     const e = elves[i];
 
+    // Hopp på level 3 och level 5
     e.jumpTimer--;
-    if (e.jumpTimer <= 0 && e.onGround && currentLevel === 3) {
+    if (e.jumpTimer <= 0 && e.onGround && (currentLevel === 3 || currentLevel === 5)) {
       e.vy = -9;
       e.onGround = false;
       e.jumpTimer = 180 + Math.random() * 120;
@@ -475,12 +477,13 @@ function updateElves() {
 }
 
 function updateTrees() {
-  if (currentLevel !== 4) return;
+  // Fallande granar på level 4 och level 5
+  if (currentLevel !== 4 && currentLevel !== 5) return;
 
   treeTimer--;
   if (treeTimer <= 0) {
     trees.push(createTree());
-    treeTimer = 300;
+    treeTimer = 300; // var 5:e sekund
   }
 
   for (let i = trees.length - 1; i >= 0; i--) {
@@ -518,6 +521,7 @@ function updateSanta() {
 
     let spawnCount = 1;
 
+    // Level 5: ibland två nissar
     if (currentLevel === 5) {
       elfCount++;
       if (elfCount % (6 + Math.floor(Math.random() * 3)) === 0) {
@@ -572,18 +576,31 @@ function drawLadders() {
 function drawPlayer() {
   const p = player;
   const x = Math.floor(p.x), y = Math.floor(p.y);
-  drawRect(x+5, y+28, 7, 6, '#333');
-  drawRect(x+15, y+28, 7, 6, '#333');
+
+  // Röda byxor
+  drawRect(x+5, y+22, 7, 12, '#c41e3a');
+  drawRect(x+15, y+22, 7, 12, '#c41e3a');
+
+  // Ben / skor
   const leg = (p.frame%2) * 3 * p.facing;
-  drawRect(x+6+leg, y+22, 6, 8, '#1a5c1a');
-  drawRect(x+15-leg, y+22, 6, 8, '#1a5c1a');
-  drawRect(x+5, y+12, 16, 12, '#228B22');
-  drawRect(x+5, y+12, 16, 4, '#c41e3a');
+  drawRect(x+6+leg, y+30, 6, 4, '#333');
+  drawRect(x+15-leg, y+30, 6, 4, '#333');
+
+  // Blå tröja
+  drawRect(x+5, y+12, 16, 12, '#1e90ff');
+
+  // Huvud
   drawRect(x+7, y+2, 12, 11, '#ffdbac');
+
+  // Blont hår
+  drawRect(x+5, y-1, 16, 6, '#f4d03f');
+  drawRect(x+4, y+2, 4, 5, '#f4d03f');
+  drawRect(x+18, y+2, 4, 5, '#f4d03f');
+
+  // Ögon
   drawRect(x+9, y+5, 3, 3, '#222');
   drawRect(x+15, y+5, 3, 3, '#222');
-  drawRect(x+5, y-3, 16, 7, '#c41e3a');
-  drawRect(x+17, y-7, 6, 6, '#fff');
+
   if (p.joyJumping) {
     drawRect(x-2, y+10, 7, 5, '#ffdbac');
     drawRect(x+21, y+10, 7, 5, '#ffdbac');
