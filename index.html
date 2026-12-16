@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<title>EK25As Julutmaning</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #05051a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Press Start 2P', monospace;
+    color: #fff;
+    overflow: hidden;
+  }
+  #gameContainer {
+    position: relative;
+    width: 800px;
+    height: 600px;
+    box-shadow: 0 0 40px #000;
+    border: 4px solid #1a1a4a;
+  }
+  canvas {
+    background: #0b1a3a;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  #ui {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .screen {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(8,15,40,0.94);
+    pointer-events: all;
+    text-align: center;
+    padding: 20px;
+  }
+  .hidden { display: none !important; }
+  h1 {
+    font-size: 26px;
+    color: #ff3b3b;
+    text-shadow: 4px 4px 0 #000;
+    margin-bottom: 12px;
+  }
+  h2 {
+    font-size: 13px;
+    color: #ffd700;
+    margin-bottom: 28px;
+    line-height: 1.7;
+  }
+  button {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 12px;
+    padding: 12px 24px;
+    margin: 8px;
+    background: #c41e3a;
+    color: white;
+    border: 4px solid #fff;
+    cursor: pointer;
+    transition: 0.1s;
+  }
+  button:hover { background: #ff2d4a; transform: scale(1.05); }
+  .question-box {
+    background: #15224a;
+    border: 4px solid #ffd700;
+    padding: 20px;
+    max-width: 620px;
+    margin-bottom: 15px;
+  }
+  .question-text {
+    font-size: 12px;
+    line-height: 1.6;
+    margin-bottom: 20px;
+    color: #fff;
+  }
+  .option {
+    display: block;
+    width: 100%;
+    text-align: left;
+    margin: 7px 0;
+    font-size: 10px;
+    padding: 10px 12px;
+  }
+  #hud {
+    position: absolute;
+    top: 6px; left: 8px; right: 8px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #ffd700;
+    text-shadow: 2px 2px 0 #000;
+    pointer-events: none;
+  }
+  #winScreen {
+    background: url('1.jpg') center center / cover no-repeat;
+    background-color: #0b1a3a;
+  }
+  #winScreen h1 {
+    font-size: 36px;
+    color: #ffd700;
+    text-shadow: 4px 4px 0 #000, 0 0 20px #000;
+  }
+  #winScreen h2 {
+    font-size: 14px;
+    color: #fff;
+    text-shadow: 2px 2px 0 #000;
+    background: rgba(0,0,0,0.55);
+    padding: 12px 20px;
+    border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <div id="ui">
+    <div id="hud" class="hidden">
+      <div>LEVEL <span id="levelNum">1</span></div>
+      <div>POÄNG <span id="score">0</span></div>
+      <div>LIV <span id="lives">2</span></div>
+    </div>
+
+    <div id="startScreen" class="screen">
+      <h1>EK25As Julutmaning</h1>
+      <h2>Klarar du att lura tomten<br>på julklapparna?</h2>
+      <button id="startBtn">STARTA SPELET</button>
+    </div>
+
+    <div id="quizScreen" class="screen hidden">
+      <div class="question-box">
+        <div class="question-text" id="questionText"></div>
+        <div id="wrongMsg" style="color:#ff6b6b; font-size:11px; margin-bottom:12px; display:none;">
+          Fel svar – försök igen!
+        </div>
+        <button class="option" data-idx="0"></button>
+        <button class="option" data-idx="1"></button>
+        <button class="option" data-idx="2"></button>
+        <button class="option" data-idx="3"></button>
+      </div>
+    </div>
+
+    <div id="gameOverScreen" class="screen hidden">
+      <h1 style="font-size:36px;color:#ff2222;">GAME OVER</h1>
+      <h2 id="goReason">Tomten fick dig!</h2>
+      <button id="retryBtn">Tomten fick dig! Spela igen?</button>
+    </div>
+
+    <div id="levelCompleteScreen" class="screen hidden">
+      <h1 style="color:#00ff88;">BRA JOBBAT!</h1>
+      <h2>Du klarade nivån!</h2>
+      <button id="nextLevelBtn">Nästa fråga →</button>
+    </div>
+
+    <div id="winScreen" class="screen hidden">
+      <h1>GRATTIS!</h1>
+      <h2>Du lurade tomten<br>och tog alla julklappar!</h2>
+      <button id="playAgainBtn">Spela igen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+const winMusic = new Audio('1.mp3');
+winMusic.loop = true;
+winMusic.volume = 0.7;
+
+function playJump() {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.connect(g); g.connect(audioCtx.destination);
+  o.frequency.setValueAtTime(420, audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(180, audioCtx.currentTime + 0.12);
+  g.gain.setValueAtTime(0.25, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+  o.start(); o.stop(audioCtx.currentTime + 0.12);
+}
+function playWah() {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sawtooth'; o.connect(g); g.connect(audioCtx.destination);
+  o.frequency.setValueAtTime(160, audioCtx.currentTime);
+  o.frequency.linearRampToValueAtTime(70, audioCtx.currentTime + 0.55);
+  g.gain.setValueAtTime(0.22, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.55);
+  o.start(); o.stop(audioCtx.currentTime + 0.55);
+}
+function playHoHo() {
+  [320, 260, 200].forEach((f, i) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.12, audioCtx.currentTime + i*0.18);
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + i*0.18 + 0.22);
+    o.start(audioCtx.currentTime + i*0.18);
+    o.stop(audioCtx.currentTime + i*0.18 + 0.22);
+  });
+}
+function startMusic() {
+  if (gameState !== 'start') return;
+  const notes = [262, 330, 392, 330, 262, 294, 330, 262];
+  let t = audioCtx.currentTime;
+  notes.forEach(f => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.01, t + 0.22);
+    o.start(t); o.stop(t + 0.25);
+    t += 0.28;
+  });
+  setTimeout(() => { if (gameState === 'start') startMusic(); }, 2600);
+}
+
+const questions = [
+  {
+    q: "Pomodorometoden är en studieteknik som går ut på att du..?",
+    correct: "Sätter mål, sätter tid, jobbar fokuserat och sen tar en planerad paus.",
+    wrong: [
+      "Läser så mycket som möjligt utan att ta några pauser alls.",
+      "Jobbar i långa pass och tar paus först när man blir trött.",
+      "Studerar bara när man känner sig motiverad utan tidsramar."
+    ]
+  },
+  {
+    q: "En orsak till stress är…",
+    correct: "För mycket, eller för lite, information om vad som gäller.",
+    wrong: [
+      "Att man alltid har för lite att göra på jobbet.",
+      "Att man sover för mycket varje natt.",
+      "Att man aldrig får några utmaningar."
+    ]
+  },
+  {
+    q: "Om en person plötsligt är aggressiv mot dig utan anledning, så säger verbal judo att du ska svara med att…",
+    correct: "De-eskalera situationen istället för att konfrontera.",
+    wrong: [
+      "Svara med samma aggression för att visa styrka.",
+      "Ignorera personen helt och gå därifrån direkt.",
+      "Höja rösten och kräva en ursäkt omedelbart."
+    ]
+  },
+  {
+    q: "Du möter en person som är väldigt arg. Hur kan du göra för att nå fram till denne?",
+    correct: "Ställ frågor och visa att du lyssnar på personen. Var lugn i stället för att säga åt personen att bli lugn.",
+    wrong: [
+      "Säg åt personen att lugna ner sig och sluta skrika.",
+      "Gå ifrån situationen utan att säga något alls.",
+      "Konfrontera personen hårt för att sätta gränser."
+    ]
+  },
+  {
+    q: "”Vi är vår gemensamma arbetsmiljö” innebär att…",
+    correct: "Du har ansvar för den negativa, eller positiva, energi du ger till andra.",
+    wrong: [
+      "Bara chefen ansvarar för hur arbetsmiljön känns.",
+      "Man kan bete sig hur man vill utan konsekvenser.",
+      "Energin på jobbet beror bara på yttre faktorer."
+    ]
+  }
+];
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = 800, H = 600;
+
+const platforms = [
+  {x:0,   y:560, w:800, h:16},
+  {x:0,   y:470, w:200, h:14},
+  {x:260, y:470, w:540, h:14},
+  {x:0,   y:380, w:340, h:14},
+  {x:400, y:380, w:400, h:14},
+  {x:0,   y:290, w:240, h:14},
+  {x:300, y:290, w:500, h:14},
+  {x:0,   y:200, w:380, h:14},
+  {x:440, y:200, w:220, h:14},
+  {x:740, y:200, w:60,  h:14},
+  {x:0,   y:100, w:180, h:14},
+  {x:240, y:100, w:560, h:14}
+];
+
+const ladders = [
+  {x:740, y:485, w:26, h:55},
+  {x:40,  y:395, w:26, h:55},
+  {x:650, y:305, w:26, h:55},
+  {x:40,  y:215, w:26, h:55},
+  {x:760, y:115, w:26, h:55}
+];
+
+let gameState = 'start';
+let currentLevel = 1, score = 0, lives = 2;
+let keys = {};
+let player, elves = [], trees = [], santa;
+let spawnTimer = 0, elfCount = 0, treeTimer = 0, winAnimTimer = 0, questionIndex = 0;
+
+function createPlayer() {
+  return {
+    x: 50, y: 520, w: 26, h: 34,
+    vx: 0, vy: 0, onGround: false, onLadder: false,
+    facing: 1,
+    jumpPower: -7.8,
+    speed: 3.0,
+    frame: 0, animTimer: 0, joyJumping: false
+  };
+}
+function createSanta() {
+  return {
+    x: 650, y: 48, w: 48, h: 52,
+    armFrame: 0, armTimer: 0,
+    showBubble: false, bubbleTimer: 90
+  };
+}
+function createElf(giant = false) {
+  const dir = Math.random() < 0.5 ? -1 : 1;
+  let speed = 1.35;
+  if (currentLevel === 2) speed *= 1.25;
+  return {
+    x: santa.x + 15, y: santa.y + 45,
+    w: giant ? 40 : 22, h: giant ? 44 : 26,
+    vx: dir * speed, vy: 0, onGround: false,
+    frame: 0, animTimer: 0,
+    jumpTimer: currentLevel === 3 ? 180 + Math.random() * 120 : 9999,
+    isGiant: giant
+  };
+}
+function createTree() {
+  return {
+    x: 50 + Math.random() * 700,
+    y: -40,
+    w: 28,
+    h: 40,
+    vy: 3.2 + Math.random() * 1.5
+  };
+}
+
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+
+  // Osynligt fusk: tryck U för extra liv
+  if (e.key.toLowerCase() === 'u' && gameState === 'playing') {
+    lives++;
+    document.getElementById('lives').textContent = lives;
+  }
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+function rectsCollide(a,b) {
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+function isOnPlatform(ent) {
+  for (let p of platforms) {
+    if (ent.x+ent.w > p.x+3 && ent.x < p.x+p.w-3 &&
+        ent.y+ent.h >= p.y && ent.y+ent.h <= p.y+10 && ent.vy >= 0) return p;
+  }
+  return null;
+}
+function isOnLadder(ent) {
+  for (let l of ladders) {
+    if (ent.x+ent.w > l.x && ent.x < l.x+l.w &&
+        ent.y+ent.h > l.y && ent.y < l.y+l.h) return true;
+  }
+  return false;
+}
+
+function loseLife(reason) {
+  lives--;
+  document.getElementById('lives').textContent = lives;
+  playWah();
+
+  if (lives <= 0) {
+    triggerGameOver(reason);
+  } else {
+    player = createPlayer();
+    elves = [];
+    trees = [];
+    elfCount = 0;
+    spawnTimer = 60;
+    treeTimer = 120;
+    santa = createSanta();
+  }
+}
+
+function updatePlayer() {
+  const p = player;
+  p.onLadder = isOnLadder(p);
+  p.vx = 0;
+  if (keys['ArrowLeft'])  { p.vx = -p.speed; p.facing = -1; }
+  if (keys['ArrowRight']) { p.vx =  p.speed; p.facing =  1; }
+
+  if (p.onLadder) {
+    p.vy = 0;
+    if (keys['ArrowUp'])   p.vy = -2.6;
+    if (keys['ArrowDown']) p.vy =  2.6;
+  } else {
+    p.vy += 0.52;
+    if (p.vy > 11) p.vy = 11;
+  }
+
+  if ((keys['Space'] || (keys['ArrowUp'] && !p.onLadder)) && p.onGround) {
+    p.vy = p.jumpPower;
+    p.onGround = false;
+    playJump();
+  }
+
+  p.x += p.vx;
+  p.y += p.vy;
+
+  p.onGround = false;
+  const plat = isOnPlatform(p);
+  if (plat) {
+    p.y = plat.y - p.h;
+    p.vy = 0;
+    p.onGround = true;
+  }
+
+  if (p.x < 0) p.x = 0;
+  if (p.x + p.w > W) p.x = W - p.w;
+  if (p.y > H + 30) {
+    loseLife("Du föll ner!");
+  }
+
+  p.animTimer++;
+  if (p.animTimer > 5) { p.animTimer = 0; p.frame = (p.frame+1)%4; }
+
+  if (p.onGround && p.x < 175 && p.y + p.h >= 98 && p.y + p.h <= 116) {
+    startWinAnim();
+  }
+}
+
+function updateElves() {
+  for (let i = elves.length-1; i >= 0; i--) {
+    const e = elves[i];
+
+    e.jumpTimer--;
+    if (e.jumpTimer <= 0 && e.onGround && currentLevel === 3) {
+      e.vy = -9;
+      e.onGround = false;
+      e.jumpTimer = 180 + Math.random() * 120;
+    }
+
+    e.vy += 0.48;
+    if (e.vy > 10) e.vy = 10;
+    e.x += e.vx; e.y += e.vy;
+
+    e.onGround = false;
+    const plat = isOnPlatform(e);
+    if (plat) {
+      e.y = plat.y - e.h; e.vy = 0; e.onGround = true;
+    }
+
+    if (e.x < 0 || e.x + e.w > W) e.vx *= -1;
+    if (e.y > H + 20) elves.splice(i, 1);
+
+    e.animTimer++;
+    if (e.animTimer > 6) {
+      e.animTimer = 0;
+      e.frame = (e.frame + 1) % 4;
+    }
+
+    if (rectsCollide(player, e)) {
+      loseLife("En nisse fick dig!");
+      return;
+    }
+  }
+}
+
+function updateTrees() {
+  if (currentLevel !== 4) return;
+
+  treeTimer--;
+  if (treeTimer <= 0) {
+    trees.push(createTree());
+    treeTimer = 300;
+  }
+
+  for (let i = trees.length - 1; i >= 0; i--) {
+    const t = trees[i];
+    t.y += t.vy;
+
+    if (t.y > H + 20) {
+      trees.splice(i, 1);
+      continue;
+    }
+
+    if (rectsCollide(player, t)) {
+      loseLife("En julgran träffade dig!");
+      trees.splice(i, 1);
+      return;
+    }
+  }
+}
+
+function updateSanta() {
+  santa.armTimer++;
+  if (santa.armTimer > 18) { santa.armTimer = 0; santa.armFrame = 1 - santa.armFrame; }
+
+  santa.bubbleTimer--;
+  if (santa.bubbleTimer <= 0) {
+    santa.showBubble = Math.random() < 0.28;
+    santa.bubbleTimer = 100 + Math.random()*160;
+    if (santa.showBubble) playHoHo();
+  }
+
+  spawnTimer--;
+  if (spawnTimer <= 0) {
+    let interval = currentLevel === 1 ? 240 : 180;
+    spawnTimer = interval;
+
+    let spawnCount = 1;
+
+    if (currentLevel === 5) {
+      elfCount++;
+      if (elfCount % (6 + Math.floor(Math.random() * 3)) === 0) {
+        spawnCount = 2;
+      }
+    }
+
+    for (let i = 0; i < spawnCount; i++) {
+      elves.push(createElf(false));
+    }
+  }
+}
+
+function triggerGameOver(reason) {
+  gameState = 'gameover';
+  document.getElementById('goReason').textContent = reason;
+  document.getElementById('gameOverScreen').classList.remove('hidden');
+  document.getElementById('hud').classList.add('hidden');
+}
+function startWinAnim() {
+  gameState = 'winning';
+  winAnimTimer = 180;
+  player.joyJumping = true;
+}
+
+function drawRect(x,y,w,h,c) {
+  ctx.fillStyle = c;
+  ctx.fillRect(Math.floor(x), Math.floor(y), w, h);
+}
+
+function drawPlatforms() {
+  platforms.forEach(p => {
+    drawRect(p.x, p.y, p.w, p.h, '#6b3a1f');
+    drawRect(p.x, p.y, p.w, 3, '#8b5a2b');
+    drawRect(p.x, p.y-5, p.w, 6, '#eef6ff');
+    for (let i = 0; i < p.w; i += 28) {
+      drawRect(p.x + i + 4, p.y-7, 8, 3, '#ffffff');
+    }
+  });
+}
+
+function drawLadders() {
+  ladders.forEach(l => {
+    drawRect(l.x, l.y, 5, l.h, '#c4a35a');
+    drawRect(l.x + l.w-5, l.y, 5, l.h, '#c4a35a');
+    for (let yy = l.y + 6; yy < l.y + l.h - 4; yy += 11) {
+      drawRect(l.x, yy, l.w, 4, '#d4b36a');
+    }
+  });
+}
+
+function drawPlayer() {
+  const p = player;
+  const x = Math.floor(p.x), y = Math.floor(p.y);
+  drawRect(x+5, y+28, 7, 6, '#333');
+  drawRect(x+15, y+28, 7, 6, '#333');
+  const leg = (p.frame%2) * 3 * p.facing;
+  drawRect(x+6+leg, y+22, 6, 8, '#1a5c1a');
+  drawRect(x+15-leg, y+22, 6, 8, '#1a5c1a');
+  drawRect(x+5, y+12, 16, 12, '#228B22');
+  drawRect(x+5, y+12, 16, 4, '#c41e3a');
+  drawRect(x+7, y+2, 12, 11, '#ffdbac');
+  drawRect(x+9, y+5, 3, 3, '#222');
+  drawRect(x+15, y+5, 3, 3, '#222');
+  drawRect(x+5, y-3, 16, 7, '#c41e3a');
+  drawRect(x+17, y-7, 6, 6, '#fff');
+  if (p.joyJumping) {
+    drawRect(x-2, y+10, 7, 5, '#ffdbac');
+    drawRect(x+21, y+10, 7, 5, '#ffdbac');
+  }
+}
+
+function drawElf(e) {
+  const x = Math.floor(e.x), y = Math.floor(e.y);
+  const s = e.isGiant ? 1.6 : 1;
+  const walkCycle = e.frame % 4;
+
+  let legOffset1 = 0, legOffset2 = 0, bodyBob = 0;
+  if (e.onGround && Math.abs(e.vx) > 0.1) {
+    if (walkCycle === 0) { legOffset1 = 4; legOffset2 = -2; bodyBob = 0; }
+    else if (walkCycle === 1) { legOffset1 = 1; legOffset2 = 1; bodyBob = -1; }
+    else if (walkCycle === 2) { legOffset1 = -2; legOffset2 = 4; bodyBob = 0; }
+    else { legOffset1 = 1; legOffset2 = 1; bodyBob = -1; }
+  }
+
+  drawRect(x+4*s + legOffset1, y+(22+bodyBob)*s, 5*s, 5*s, '#333');
+  drawRect(x+12*s + legOffset2, y+(22+bodyBob)*s, 5*s, 5*s, '#333');
+  drawRect(x+5*s + legOffset1, y+(16+bodyBob)*s, 5*s, 7*s, '#1a5c1a');
+  drawRect(x+12*s + legOffset2, y+(16+bodyBob)*s, 5*s, 7*s, '#1a5c1a');
+  drawRect(x+3*s, y+(8+bodyBob)*s, 16*s, 10*s, e.isGiant ? '#006400' : '#228B22');
+  drawRect(x+5*s, y+(1+bodyBob)*s, 12*s, 9*s, '#ffdbac');
+  drawRect(x+7*s, y+(3+bodyBob)*s, 2.5*s, 2.5*s, '#222');
+  drawRect(x+12*s, y+(3+bodyBob)*s, 2.5*s, 2.5*s, '#222');
+  drawRect(x+3*s, y+(-3+bodyBob)*s, 16*s, 6*s, '#c41e3a');
+  drawRect(x+15*s, y+(-6+bodyBob)*s, 5*s, 5*s, '#fff');
+}
+
+function drawTree(t) {
+  const x = Math.floor(t.x), y = Math.floor(t.y);
+  drawRect(x + 10, y + 28, 8, 12, '#6b3a1f');
+  drawRect(x + 4, y + 18, 20, 12, '#1a7a1a');
+  drawRect(x + 7, y + 8, 14, 12, '#228B22');
+  drawRect(x + 10, y + 0, 8, 10, '#2e8b2e');
+  drawRect(x + 12, y - 4, 4, 4, '#ffd700');
+}
+
+function drawSanta() {
+  const s = santa;
+  const x = Math.floor(s.x), y = Math.floor(s.y);
+  drawRect(x+10, y+44, 10, 8, '#222');
+  drawRect(x+28, y+44, 10, 8, '#222');
+  drawRect(x+8, y+22, 32, 24, '#c41e3a');
+  drawRect(x+8, y+36, 32, 5, '#222');
+  drawRect(x+20, y+34, 8, 8, '#ffd700');
+  drawRect(x+12, y+6, 24, 18, '#ffdbac');
+  drawRect(x+10, y+18, 28, 10, '#fff');
+  drawRect(x+16, y+11, 4, 4, '#222');
+  drawRect(x+26, y+11, 4, 4, '#222');
+  drawRect(x+8, y-6, 32, 14, '#c41e3a');
+  drawRect(x+34, y-10, 10, 10, '#fff');
+  const armY = s.armFrame ? 4 : -6;
+  drawRect(x-4, y+20+armY, 12, 8, '#ffdbac');
+  drawRect(x+40, y+20-armY, 12, 8, '#ffdbac');
+
+  if (s.showBubble) {
+    drawRect(x-40, y-42, 100, 28, '#fff');
+    ctx.strokeStyle = '#222';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x-40, y-42, 100, 28);
+    ctx.fillStyle = '#222';
+    ctx.font = '11px "Press Start 2P"';
+    ctx.fillText('Ho ho ho', x-28, y-22);
+  }
+}
+
+function drawTreasure() {
+  const gifts = [
+    {x:25,y:70,c:'#c41e3a'},{x:50,y:70,c:'#228B22'},
+    {x:18,y:48,c:'#4169e1'},{x:45,y:48,c:'#ffd700'},
+    {x:70,y:55,c:'#c41e3a'},{x:35,y:28,c:'#9370db'},
+    {x:58,y:32,c:'#228B22'}
+  ];
+  gifts.forEach(g => {
+    drawRect(g.x, g.y, 26, 20, g.c);
+    drawRect(g.x+10, g.y, 6, 20, '#ffd700');
+    drawRect(g.x, g.y+7, 26, 5, '#ffd700');
+  });
+}
+
+function drawBackground() {
+  ctx.fillStyle = '#0b1a3a';
+  ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = '#ffffff';
+  for (let i=0; i<50; i++) {
+    const sx = (i*73)%W;
+    const sy = (i*41)%280;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  for (let i=0; i<30; i++) {
+    const sx = (i*97 + Date.now()/50)%W;
+    const sy = (i*61 + Date.now()/30)%H;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+}
+
+function draw() {
+  drawBackground();
+  drawPlatforms();
+  drawLadders();
+  drawTreasure();
+  drawSanta();
+  elves.forEach(drawElf);
+  trees.forEach(drawTree);
+  drawPlayer();
+}
+
+function gameLoop() {
+  if (gameState === 'playing') {
+    updatePlayer();
+    updateElves();
+    updateTrees();
+    updateSanta();
+  } else if (gameState === 'winning') {
+    winAnimTimer--;
+    player.y = 70 + Math.sin(winAnimTimer*0.25)*12;
+    player.x = 70;
+    if (winAnimTimer <= 0) {
+      if (currentLevel >= 5) {
+        gameState = 'win';
+        document.getElementById('winScreen').classList.remove('hidden');
+        winMusic.currentTime = 0;
+        winMusic.play().catch(() => {});
+      } else {
+        gameState = 'levelcomplete';
+        document.getElementById('levelCompleteScreen').classList.remove('hidden');
+      }
+      document.getElementById('hud').classList.add('hidden');
+    }
+  }
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+function showQuiz() {
+  gameState = 'quiz';
+  const q = questions[questionIndex];
+  document.getElementById('questionText').textContent = q.q;
+  document.getElementById('wrongMsg').style.display = 'none';
+
+  const opts = [q.correct, ...q.wrong].sort(() => Math.random() - 0.5);
+  document.querySelectorAll('.option').forEach((btn, i) => {
+    btn.textContent = opts[i];
+    btn.onclick = () => {
+      if (opts[i] === q.correct) {
+        document.getElementById('quizScreen').classList.add('hidden');
+        document.getElementById('wrongMsg').style.display = 'none';
+        startLevel();
+      } else {
+        document.getElementById('wrongMsg').style.display = 'block';
+        showQuiz();
+      }
+    };
+  });
+  document.getElementById('quizScreen').classList.remove('hidden');
+}
+
+function startLevel() {
+  currentLevel = questionIndex + 1;
+  document.getElementById('levelNum').textContent = currentLevel;
+  document.getElementById('score').textContent = score;
+  document.getElementById('lives').textContent = lives;
+  player = createPlayer();
+  santa = createSanta();
+  elves = [];
+  trees = [];
+  elfCount = 0;
+  spawnTimer = 60;
+  treeTimer = 180;
+  document.getElementById('hud').classList.remove('hidden');
+  gameState = 'playing';
+}
+
+function fullReset() {
+  winMusic.pause();
+  winMusic.currentTime = 0;
+
+  currentLevel = 1; questionIndex = 0; score = 0; lives = 2;
+  document.getElementById('gameOverScreen').classList.add('hidden');
+  document.getElementById('levelCompleteScreen').classList.add('hidden');
+  document.getElementById('winScreen').classList.add('hidden');
+  document.getElementById('startScreen').classList.remove('hidden');
+  gameState = 'start';
+  startMusic();
+}
+
+document.getElementById('startBtn').onclick = () => {
+  audioCtx.resume();
+  document.getElementById('startScreen').classList.add('hidden');
+  showQuiz();
+};
+document.getElementById('retryBtn').onclick = fullReset;
+document.getElementById('playAgainBtn').onclick = fullReset;
+document.getElementById('nextLevelBtn').onclick = () => {
+  document.getElementById('levelCompleteScreen').classList.add('hidden');
+  questionIndex++;
+  score += 1000 * currentLevel;
+  showQuiz();
+};
+
+player = createPlayer();
+santa = createSanta();
+gameLoop();
+startMusic();
+</script>
+</body>
+</html>
